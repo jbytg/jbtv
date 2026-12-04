@@ -164,6 +164,8 @@
   .lite-dev .backdrop-blur,.lite-dev .backdrop-blur-sm{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
   .lite-dev #grid article,.lite-dev #related article,.lite-dev .mv,.lite-dev .rc,.lite-dev #movGrid article{animation:none!important}
   .lite-dev .thumb{transition:none}.lite-dev article:hover .thumb{transform:none;box-shadow:none}
+  #frame{touch-action:none}
+  .chip[data-l]{box-shadow:inset 0 0 0 1px var(--bord)}
   .btn.hidden{display:none}
   @media (max-width:767px){ /* movies on phones: controls sit below the video. Live TV keeps the overlay controls. */
     #stage.movie:not(:fullscreen):not(.mini) #ctl{position:static;background:#0c0c0c;opacity:1!important;transform:none!important;pointer-events:auto!important}
@@ -318,6 +320,7 @@
   <div id="bar" class="hidden flex flex-wrap items-center gap-2 mb-3">
     <span id="count" class="text-xs t-muted mr-auto"></span>
     <button id="hideBtn" class="btn !py-1.5 !px-3 text-xs" title="Hide channels that failed on this site"></button>
+    <button id="refreshBtn" class="btn !py-1.5 !px-3 text-xs" title="Download the newest channel list" data-ic="refresh">Refresh list</button>
     <button id="clearBtn" class="btn !py-1.5 !px-3 text-xs hidden" title="Clear search, category and language">Clear filters</button>
     <button id="proxyTest" class="btn !py-1.5 !px-3 text-xs" title="Check that the proxy works">Test proxy</button>
     <button id="proxyBtn" class="btn !py-1.5 !px-3 text-xs" title="Use a proxy for blocked or HTTP-only streams. Turn it off if it causes problems."></button>
@@ -417,7 +420,7 @@
     <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
       <dt><b>Space / K</b></dt><dd class="t-muted">Play / pause</dd><dt><b>F</b></dt><dd class="t-muted">Fullscreen</dd><dt><b>M</b></dt><dd class="t-muted">Mute</dd><dt><b>A</b></dt><dd class="t-muted">Fit / Stretch / Crop</dd>
       <dt><b>J / L</b></dt><dd class="t-muted">Back / forward 10 s (movies)</dd><dt><b>← / →</b></dt><dd class="t-muted">Back / forward 5 s (movies)</dd><dt><b>0–9</b></dt><dd class="t-muted">Jump to 0–90% (movies)</dd><dt><b>&lt; / &gt;</b></dt><dd class="t-muted">Slower / faster (movies)</dd>
-      <dt><b>/</b></dt><dd class="t-muted">Search</dd><dt><b>?</b></dt><dd class="t-muted">This list</dd><dt><b>Esc</b></dt><dd class="t-muted">Back / close</dd>
+      <dt><b>↑ / ↓</b></dt><dd class="t-muted">Next / previous channel (volume in movies)</dd><dt><b>Swipe ↕</b></dt><dd class="t-muted">Touch: right side volume, left side brightness</dd><dt><b>Double-tap</b></dt><dd class="t-muted">Sides: mute (live) or ±10 s (movies)</dd><dt><b>/</b></dt><dd class="t-muted">Search</dd><dt><b>?</b></dt><dd class="t-muted">This list</dd><dt><b>Esc</b></dt><dd class="t-muted">Back / close</dd>
     </dl>
   </div>
 </div>
@@ -443,6 +446,7 @@
   <button id="bigPlay" class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full bg-black/60 text-white text-2xl hover:bg-black/80 inline-flex items-center justify-center"></button>
   <div id="hintL" class="hint" style="left:12%"></div><div id="hintR" class="hint" style="right:12%"></div>
   <div id="boost" class="hidden absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/70 text-white text-sm font-semibold pointer-events-none">2× speed</div>
+  <div id="hud" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-10 px-3 py-2 rounded-xl bg-black/70 text-white text-sm flex items-center gap-2 pointer-events-none"><span id="hudIc"></span><div id="hudBarWrap" class="w-24 h-1.5 rounded-full bg-white/25 overflow-hidden"><i id="hudBar" class="block h-full bg-red-600" style="width:50%"></i></div><b id="hudTxt" class="tabular-nums min-w-[2.5rem] text-right"></b></div>
   <div id="ctl" class="flex flex-wrap items-center gap-2 p-2 sm:p-3 text-sm">
     <div id="seek" class="hidden w-full relative h-6 cursor-pointer select-none" title="Click or drag to skip">
       <div class="st absolute inset-x-0 top-1/2 -translate-y-1/2 h-1 rounded bg-white/25 transition-all"><div id="seekBuf" class="absolute inset-y-0 left-0 rounded bg-white/40" style="width:0"></div><div id="seekFill" class="absolute inset-y-0 left-0 rounded bg-red-600" style="width:0"></div></div>
@@ -452,6 +456,8 @@
     <button id="play" class="btn" title="Play/Pause"></button>
     <button id="skipB" class="btn hidden" title="Back 10 seconds (J)" data-ic="back10"></button>
     <button id="skipF" class="btn hidden" title="Forward 10 seconds (L)" data-ic="fwd10"></button>
+    <button id="chPrev" class="btn" title="Previous channel (↓)" data-ic="prev"></button>
+    <button id="chNext" class="btn" title="Next channel (↑)" data-ic="next"></button>
     <button id="mute" class="btn" title="Mute"></button>
     <input id="vol" type="range" min="0" max="1" step="0.01" value="1" class="w-20 sm:w-28" title="Volume">
     <span id="timeTxt" class="hidden text-xs tabular-nums text-white/90 whitespace-nowrap"></span>
@@ -461,6 +467,10 @@
     <div id="speedWrap" class="relative hidden">
       <button id="spd" class="btn" title="Playback speed (&lt; &gt;)">1×</button>
       <div id="spdMenu" class="hidden absolute bottom-full right-0 mb-2 min-w-[8rem] max-h-40 sm:max-h-64 overflow-y-auto rounded-xl bg-black/90 backdrop-blur p-1 text-sm shadow-xl ring-1 ring-white/15"></div>
+    </div>
+    <div id="qualWrap" class="relative hidden">
+      <button id="qual" class="btn" title="Video quality" data-ic="quality"><span id="qualTxt">Auto</span></button>
+      <div id="qualMenu" class="hidden absolute bottom-full right-0 mb-2 min-w-[12rem] max-h-40 sm:max-h-64 overflow-y-auto rounded-xl bg-black/90 backdrop-blur p-1 text-sm shadow-xl ring-1 ring-white/15"></div>
     </div>
     <div id="audWrap" class="relative hidden">
       <button id="aud" class="btn" title="Audio track" data-ic="audio"><span class="lbl">Audio</span></button>
@@ -509,6 +519,10 @@ const P = {
   fwd10:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/><text x="12" y="15.5" font-size="7.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">10</text>',
   external:'<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
   radio:'<circle cx="12" cy="12" r="2"/><path d="M4.9 19.1a10 10 0 0 1 0-14.2M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M19.1 4.9a10 10 0 0 1 0 14.2"/>',
+  quality:'<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+  prev:'<polygon points="19 20 9 12 19 4" fill="currentColor"/><line x1="5" y1="19" x2="5" y2="5"/>',
+  next:'<polygon points="5 4 15 12 5 20" fill="currentColor"/><line x1="19" y1="5" x2="19" y2="19"/>',
+  refresh:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
   heart:'<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
   shuffle:'<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>',
   up:'<path d="m18 15-6-6-6 6"/>',
@@ -557,6 +571,41 @@ async function parseM3UAsync(text, onProgress) { // same as parseM3U, but gives 
   return out;
 }
 let splashDoneRes; const splashGone = new Promise(res => { splashDoneRes = res; });
+// ---- Saved channel list (IndexedDB): opens instantly on the next visit, refreshes quietly in the background ----
+const CH_CACHE_V = 2, CH_FRESH_MS = 6 * 3600 * 1000;
+let catIdx = new Map(); // category -> channels, so switching category does not scan the whole list
+function idb() { return new Promise((res, rej) => { const r = indexedDB.open('jbtv', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function kvGet(k) { try { const db = await idb(); return await new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); } catch (e) { return null; } }
+async function kvSet(k, val) { try { const db = await idb(); await new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(val, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); } catch (e) {} }
+function persistChannels() { const go = () => kvSet('channels', { v: CH_CACHE_V, ts: Date.now(), list: channels }); window.requestIdleCallback ? requestIdleCallback(go, { timeout: 4000 }) : setTimeout(go, 800); }
+function ingest(list) { // fresh download or saved copy: same path
+  channels = list;
+  catIdx = new Map(); channels.forEach(c => c.cats.forEach(k => { let a = catIdx.get(k); if (!a) catIdx.set(k, a = []); a.push(c); }));
+  const sel = $('cat'), keep = sel.value; sel.length = 1;
+  sel.insertAdjacentHTML('beforeend', [...catIdx.keys()].sort().map(c => `<option>${esc(c)}</option>`).join(''));
+  if (catIdx.has(keep)) sel.value = keep;
+  buildChips();
+}
+function fillLangMenu() { // language menu from the languages already stored on the channels (no network)
+  const sel = $('lang'), langs = [...new Set(channels.flatMap(c => c.langs))].sort();
+  sel.length = 1;
+  if (!langs.length) { langState = 'failed'; sel.options[0].textContent = 'Languages unavailable – tap to retry'; return; }
+  langState = 'ready'; sel.options[0].textContent = 'All languages'; countUp($('stLang'), langs.length);
+  sel.insertAdjacentHTML('beforeend', langs.map(l => `<option>${esc(l)}</option>`).join(''));
+  buildChips(); // adds the language shortcuts (Malayalam, Hindi ...)
+  if (wantLang && langs.includes(wantLang)) { sel.value = wantLang; wantLang = ''; applyFilter(); }
+}
+async function refreshChannels(manual) { // newest list in the background; the page never reloads
+  try {
+    const r = await fetch(url(PLAYLIST), { cache: 'no-cache' }); if (!r.ok) throw new Error('HTTP ' + r.status);
+    const list = await parseM3UAsync(await r.text()); if (list.length < 500) throw new Error('short list');
+    const sig = l => l.length + ':' + l[0].url + ':' + l[l.length - 1].url, changed = sig(list) !== sig(channels);
+    const known = new Map(channels.map(c => [c.url, c.langs])); list.forEach(c => { c.langs = known.get(c.url) || []; });
+    if (changed) { ingest(list); applyFilter(); buildHome(); toast('Channel list updated'); }
+    await loadLangs(fetchLangText()); // keeps languages current and saves the list again
+    if (manual && !changed) toast('Channel list is up to date');
+  } catch (e) { if (manual) toast('Could not refresh the list'); }
+}
 function splashStep(txt, pct) { const t = $('splashTxt'), b = $('splashBar'), p = $('splashPct'); if (t) t.textContent = txt; if (b) b.style.transform = 'scaleX(' + pct / 100 + ')'; if (p) p.textContent = pct; }
 const splashMin = () => { const q = (() => { try { return sessionStorage.getItem('jbSplash'); } catch (e) { return null; } })(); return q ? 600 : ({ 1: 900, 2: 1600, 3: 2600, 4: 3000 })[window.__tier || 3]; };
 function hideSplash() { // jump to hyperspace (levels 3-4), then fade out
@@ -574,24 +623,31 @@ async function load() {
   try {
     splashStep('Connecting…', 14);
     $('grid').innerHTML = SKEL.repeat(12);
-    const langReq = fetchLangText();
-    splashStep('Downloading the channel list…', 32);
-    const r = await fetch(url(PLAYLIST));
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const txt = await r.text();
-    splashStep('Reading the channels…', 62);
-    await new Promise(res => setTimeout(res, 40)); // let the animation draw before the heavy work
-    channels = await parseM3UAsync(txt, f => splashStep(`Reading the channels… ${Math.round(f * 100)}%`, 62 + Math.round(f * 24)));
+    const cached = await kvGet('channels'); // saved copy from the last visit
+    const hit = !!(cached && cached.v === CH_CACHE_V && Array.isArray(cached.list) && cached.list.length > 500);
+    let langReq = null;
+    if (hit) {
+      splashStep('Opening your saved channel list…', 70);
+      ingest(cached.list);
+    } else {
+      langReq = fetchLangText();
+      splashStep('Downloading the channel list…', 32);
+      const r = await fetch(url(PLAYLIST));
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const txt = await r.text();
+      splashStep('Reading the channels…', 62);
+      await new Promise(res => setTimeout(res, 40)); // let the animation draw before the heavy work
+      ingest(await parseM3UAsync(txt, f => splashStep(`Reading the channels… ${Math.round(f * 100)}%`, 62 + Math.round(f * 24))));
+    }
     if ($('splashCount')) { $('splashCountWrap').style.opacity = 1; countUp($('splashCount'), channels.length); }
-    const cats = [...new Set(channels.flatMap(c => c.cats))].sort();
-    $('cat').insertAdjacentHTML('beforeend', cats.map(c => `<option>${esc(c)}</option>`).join(''));
-    buildChips();
     const P = new URLSearchParams(location.search), deep = P.get('c'); wantLang = P.get('lang') || '';
     if (P.get('q')) $('q').value = P.get('q');
-    if (cats.includes(P.get('cat'))) $('cat').value = P.get('cat');
+    if (catIdx.has(P.get('cat'))) $('cat').value = P.get('cat');
     $('status').classList.add('hidden');
     splashStep('Getting everything ready…', 90);
-    applyFilter(); loadLangs(langReq); buildHome();
+    applyFilter(); buildHome();
+    if (hit) { fillLangMenu(); if (langState === 'failed') loadLangs(fetchLangText()); } else loadLangs(langReq);
+    if (hit && Date.now() - cached.ts > CH_FRESH_MS) setTimeout(() => refreshChannels(), 5000); // quiet update when the saved copy is old
     if (deep) { const ch = channels.find(c => chId(c) === deep); if (ch) openWatch(ch); }
     splashStep('Ready', 100);
     setTimeout(hideSplash, Math.max(300, splashMin() - (performance.now() - t0)));
@@ -622,12 +678,10 @@ async function loadLangs(req) {
   if (!hit || !langs.length) {
     langState = 'failed'; sel.options[0].textContent = 'Languages unavailable – tap to retry';
     if (!langRetried) { langRetried = true; setTimeout(() => loadLangs(fetchLangText()), 4000); }
+    persistChannels();
     return;
   }
-  langState = 'ready'; sel.options[0].textContent = 'All languages'; countUp($('stLang'), langs.length);
-  sel.insertAdjacentHTML('beforeend', langs.map(l => `<option>${esc(l)}</option>`).join(''));
-  re(sel, 'pop');
-  if (wantLang && langs.includes(wantLang)) { sel.value = wantLang; wantLang = ''; applyFilter(); }
+  fillLangMenu(); re(sel, 'pop'); persistChannels();
 }
 $('lang').onclick = () => { if (langState === 'failed') loadLangs(fetchLangText()); };
 
@@ -688,7 +742,7 @@ async function scanList() {
   setTimeout(() => { if (!scan) $('scanProg').classList.add('hidden'); }, 3000);
   applyFilter();
 }
-$('scanBtn').onclick = scanList; $('clearBtn').onclick = resetFilters;
+$('scanBtn').onclick = scanList; $('refreshBtn').onclick = () => { toast('Refreshing the channel list…'); refreshChannels(true); }; $('clearBtn').onclick = resetFilters;
 $('scanStop').onclick = () => { if (scan) scan.stop = true; };
 $('hideBtn').onclick = () => { hideBad = !hideBad; try { localStorage.setItem('jbHide', hideBad ? '1' : '0'); } catch (e) {} applyFilter(); };
 $('resetBtn').onclick = () => { if (confirm('Show all hidden channels and forget scan results?')) { bad.clear(); good.clear(); saveSets(); applyFilter(); } };
@@ -995,6 +1049,7 @@ let seeking = false, dragRatio = 0, lastTap = 0, tapT = 0, hold2 = false, holdT2
 function syncMovieUi() { // movie-only controls are hidden for live channels
   const m = !!(cur && cur.isMovie);
   stage.classList.toggle('movie', m);
+  ['chPrev', 'chNext'].forEach(id => $(id).classList.toggle('hidden', m));
   ['seek', 'skipB', 'skipF', 'timeTxt', 'speedWrap'].forEach(id => $(id).classList.toggle('hidden', !m));
   if (!m) { v.playbackRate = 1; $('spdMenu').classList.add('hidden'); }
   updateSeek();
@@ -1170,6 +1225,87 @@ function openExternal(c) {
 }
 $('extBtn').onclick = () => openExternal(cur);
 
+// ---- Quality selector (adaptive bitrate), channel switching, touch gestures ----
+let qualPref = 'auto'; try { qualPref = localStorage.getItem('jbQual') || 'auto'; } catch (e) {}
+function qualLevels() { // one entry per picture height (best bitrate), highest first
+  if (!hls || !hls.levels || hls.levels.length < 2) return [];
+  const by = new Map();
+  hls.levels.forEach((l, i) => { const key = l.height || 'b' + Math.round((l.bitrate || 0) / 1000), o = by.get(key); if (!o || (l.bitrate || 0) > o.b) by.set(key, { i, h: l.height || 0, b: l.bitrate || 0 }); });
+  return [...by.values()].sort((a, b) => b.h - a.h || b.b - a.b);
+}
+function renderQuality() {
+  const wrap = $('qualWrap'), lv = cur && cur.isMovie ? [] : qualLevels();
+  if (lv.length < 2) { wrap.classList.add('hidden'); $('qualMenu').classList.add('hidden'); return; }
+  wrap.classList.remove('hidden');
+  const now = hls.levels[hls.currentLevel >= 0 ? hls.currentLevel : 0], hgt = now && now.height;
+  $('qualTxt').textContent = qualPref === 'save' ? 'Saver' : qualPref === 'auto' ? (hgt ? 'Auto · ' + hgt + 'p' : 'Auto') : (hgt ? hgt + 'p' : 'Auto');
+  const bw = hls.bandwidthEstimate;
+  const rows = [['auto', 'Auto (adaptive)'], ['save', 'Data saver (max 480p)'], ...lv.map(x => [x.h ? 'h' + x.h : 'i' + x.i, x.h ? x.h + 'p' : (x.b / 1e6).toFixed(1) + ' Mbps'])];
+  $('qualMenu').innerHTML = `<p class="px-3 py-1 text-xs text-white/60">${bw > 0 ? 'Connection ≈ ' + (bw / 1e6).toFixed(1) + ' Mbps' : 'Measuring connection…'}</p>` +
+    rows.map(([k, label]) => `<button data-q="${k}" class="w-full flex items-center justify-between gap-4 px-3 py-1.5 rounded-lg text-left hover:bg-white/15 ${k === qualPref ? 'text-red-400 font-semibold' : 'text-white'}"><span>${label}</span>${k === qualPref ? ic('check', 16) : ''}</button>`).join('');
+}
+function applyQualityPref() {
+  const lv = qualLevels(); if (!hls || lv.length < 2) return;
+  hls.autoLevelCapping = -1;
+  if (qualPref === 'auto') { hls.currentLevel = -1; return; }
+  if (qualPref === 'save') { const ok = lv.filter(x => x.h && x.h <= 480), pick = ok.length ? ok[0] : lv[lv.length - 1]; hls.autoLevelCapping = pick.i; hls.currentLevel = -1; return; }
+  const want = qualPref[0] === 'h' ? +qualPref.slice(1) : 0;
+  const pick = lv.find(x => (qualPref[0] === 'i' ? 'i' + x.i : 'h' + x.h) === qualPref) || lv.filter(x => x.h && x.h < want)[0] || lv[lv.length - 1];
+  hls.currentLevel = pick.i;
+}
+$('qual').onclick = () => { renderQuality(); const m = $('qualMenu'); m.classList.toggle('hidden'); if (!m.classList.contains('hidden')) re(m, 'menu-in'); };
+$('qualMenu').onclick = e => {
+  const b = e.target.closest('[data-q]'); if (!b) return;
+  qualPref = b.dataset.q; try { localStorage.setItem('jbQual', qualPref); } catch (x) {}
+  applyQualityPref(); renderQuality(); $('qualMenu').classList.add('hidden');
+};
+document.addEventListener('click', e => { if (!e.target.closest('#qualWrap')) $('qualMenu').classList.add('hidden'); });
+setInterval(() => { if (!$('qualMenu').classList.contains('hidden')) renderQuality(); }, 2000); // keeps the connection speed fresh while the menu is open
+
+let hudT = 0;
+function hudShow(icon, pct, text) { // small on-screen display inside the player
+  setIcon($('hudIc'), icon, 16);
+  $('hudBarWrap').classList.toggle('hidden', pct == null);
+  if (pct != null) $('hudBar').style.width = Math.round(pct * 100) + '%';
+  $('hudTxt').textContent = text != null ? text : Math.round(pct * 100) + '%';
+  $('hud').classList.remove('hidden'); clearTimeout(hudT); hudT = setTimeout(() => $('hud').classList.add('hidden'), 1000);
+}
+function switchChannel(dir) { // next / previous channel in the list you are browsing
+  if (!cur || cur.isMovie || !filtered.length) return;
+  let i = filtered.findIndex(c => c.url === cur.url); if (i < 0) i = dir > 0 ? -1 : 0;
+  const n = filtered[(i + dir + filtered.length) % filtered.length];
+  if (n) { openWatch(n); hudShow('play', null, n.name.length > 28 ? n.name.slice(0, 27) + '…' : n.name); }
+}
+$('chPrev').onclick = () => switchChannel(-1); $('chNext').onclick = () => switchChannel(1);
+function toggleMute(side) {
+  v.muted = !v.muted; wake();
+  const h = $(side === 'l' ? 'hintL' : 'hintR'); h.textContent = v.muted ? 'Muted' : 'Sound on'; re(h, 'show');
+}
+const BRI_MIN = .3, BRI_MAX = 1.8;
+const getBri = () => (+$('bri').value - BRI_MIN) / (BRI_MAX - BRI_MIN);
+function setBri(n) { n = Math.min(1, Math.max(0, n)); const val = BRI_MIN + n * (BRI_MAX - BRI_MIN); $('bri').value = val; v.style.filter = `brightness(${val})`; hudShow('sun', n); }
+function setVol(n) { n = Math.min(1, Math.max(0, n)); v.volume = n; v.muted = n === 0; hudShow(n === 0 ? 'mute' : 'volume', n); }
+let sw = null, swiped = false; // swipe up/down on the picture: right half = volume, left half = brightness
+v.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch' || mode !== 'watch') return;
+  const rc = v.getBoundingClientRect();
+  sw = { x: e.clientX, y: e.clientY, side: e.clientX - rc.left < rc.width / 2 ? 'bri' : 'vol', h: rc.height, on: false, v0: 0 };
+});
+v.addEventListener('pointermove', e => {
+  if (!sw || e.pointerType !== 'touch') return;
+  const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+  if (!sw.on) {
+    if (Math.abs(dy) < 14 || Math.abs(dy) < Math.abs(dx) * 1.4) { if (Math.hypot(dx, dy) > 10) clearTimeout(holdT2); return; }
+    sw.on = true; swiped = true; clearTimeout(holdT2);
+    sw.v0 = sw.side === 'vol' ? (v.muted ? 0 : v.volume) : getBri(); sw.y = e.clientY;
+    try { v.setPointerCapture(e.pointerId); } catch (_) {}
+  }
+  const n = sw.v0 + (sw.y - e.clientY) / (sw.h * .75);
+  if (sw.side === 'vol') setVol(n); else setBri(n);
+});
+const endSwipe = () => { if (sw && sw.on) setTimeout(() => { swiped = false; }, 200); sw = null; };
+['pointerup', 'pointercancel'].forEach(t => v.addEventListener(t, endSwipe));
+
 // ---- Toast ----
 let toastT;
 function toast(msg, undo) {
@@ -1211,14 +1347,22 @@ $('recentClear').onclick = () => {
 
 // ---- Category chips, surprise, back-to-top, shortcuts ----
 function buildChips() {
-  const n = {}; channels.forEach(c => c.cats.forEach(k => n[k] = (n[k] || 0) + 1));
-  const top = Object.keys(n).filter(k => k !== 'Undefined' && k !== 'Uncategorized').sort((a, b) => n[b] - n[a]).slice(0, 16);
-  $('chips').innerHTML = '<button class="chip" data-fav="1">★ Favorites</button>' + ['', ...top].map(k => `<button class="chip" data-c="${esc(k)}">${k ? esc(k) : 'All'}</button>`).join('');
+  const n = {}, ln = {};
+  channels.forEach(c => { c.cats.forEach(k => n[k] = (n[k] || 0) + 1); c.langs.forEach(k => ln[k] = (ln[k] || 0) + 1); });
+  const byCount = o => Object.keys(o).filter(k => k !== 'Undefined' && k !== 'Uncategorized' && k !== 'Other').sort((a, b) => o[b] - o[a]);
+  const pinC = ['News', 'Sports', 'Movies', 'Music'].filter(k => n[k]), pinL = ['Malayalam', 'Hindi', 'Tamil', 'Telugu', 'English'].filter(k => ln[k]);
+  const restC = byCount(n).filter(k => !pinC.includes(k)).slice(0, 12);
+  const chip = (attr, label) => `<button class="chip" ${attr}>${esc(label)}</button>`;
+  $('chips').innerHTML = chip('data-fav="1"', '★ Favorites') + chip('data-c=""', 'All')
+    + pinC.map(k => chip(`data-c="${esc(k)}"`, k)).join('') + pinL.map(k => chip(`data-l="${esc(k)}"`, k)).join('')
+    + restC.map(k => chip(`data-c="${esc(k)}"`, k)).join('');
 }
-function syncChips() { document.querySelectorAll('#chips .chip').forEach(b => b.classList.toggle('on', b.dataset.fav ? favOnly : !favOnly && b.dataset.c === $('cat').value)); }
+function syncChips() { document.querySelectorAll('#chips .chip').forEach(b => b.classList.toggle('on', b.dataset.fav ? favOnly : b.dataset.l !== undefined ? $('lang').value === b.dataset.l : !favOnly && b.dataset.c === $('cat').value)); }
 $('chips').onclick = e => {
   const b = e.target.closest('.chip'); if (!b) return;
-  if (b.dataset.fav) favOnly = !favOnly; else { favOnly = false; $('cat').value = b.dataset.c; }
+  if (b.dataset.fav) favOnly = !favOnly;
+  else if (b.dataset.l !== undefined) $('lang').value = $('lang').value === b.dataset.l ? '' : b.dataset.l; // language + category can be combined
+  else { favOnly = false; $('cat').value = b.dataset.c; }
   applyFilter();
 };
 $('rndBtn').onclick = () => { if (!filtered.length) return toast('No channels in this list'); openWatch(filtered[Math.floor(Math.random() * filtered.length)]); };
@@ -1275,7 +1419,7 @@ function applyUrlState() { // make the controls (and the grid) follow the addres
 }
 function applyFilter() {
   const q = $('q').value.trim().toLowerCase(), cat = $('cat').value, lang = $('lang').value;
-  filtered = channels.filter(c => (!hideBad || !bad.has(c.url)) && (!favOnly || fav.has(c.url)) && (!cat || c.cats.includes(cat)) && (!lang || c.langs.includes(lang)) && (!q || c.name.toLowerCase().includes(q)));
+  filtered = (cat ? catIdx.get(cat) || [] : channels).filter(c => (!hideBad || !bad.has(c.url)) && (!favOnly || fav.has(c.url)) && (!lang || c.langs.includes(lang)) && (!q || c.name.toLowerCase().includes(q)));
   stopPreview(); $('grid').innerHTML = ''; shown = 0;
   syncUrl(); refreshBar();
   if (!filtered.length) $('grid').innerHTML = '<div class="col-span-full text-center t-muted py-16">' + (favOnly && !fav.size ? 'No favorites yet. Tap the heart on any channel.' : 'No channels match.') + ' <button id="noRes" class="underline hover:text-red-500">Clear filters</button></div>';
@@ -1370,13 +1514,14 @@ function startStream(c, n = 0) {
     if (cur === c && curVia === n && !(v.currentTime > 0) && !next()) giveUp(c, {}, n, 'This channel is taking too long to start. It may be offline or slow. Try Retry or another channel.');
   }, 15000);
   if (window.Hls && Hls.isSupported()) {
-    const cfg = { enableWorker: true, lowLatencyMode: true };
+    const cfg = { enableWorker: true, lowLatencyMode: true, capLevelToPlayerSize: true }; // adaptive bitrate; never fetch more pixels than the player shows
     if (via) cfg.xhrSetup = (xhr, u) => xhr.open('GET', via.wrap(u), true);
     hls = new Hls(cfg);
     hls.loadSource(src); hls.attachMedia(v);
     hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, renderAudio);
     hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, renderAudio);
-    hls.on(Hls.Events.MANIFEST_PARSED, () => v.play().catch(() => {}));
+    hls.on(Hls.Events.MANIFEST_PARSED, () => { renderQuality(); applyQualityPref(); v.play().catch(() => {}); });
+    hls.on(Hls.Events.LEVEL_SWITCHED, renderQuality);
     hls.on(Hls.Events.ERROR, (_, d) => {
       if (!d.fatal) return;
       if (d.type === Hls.ErrorTypes.NETWORK_ERROR) { if (!next()) giveUp(c, d, n); }
@@ -1470,7 +1615,7 @@ const toggle = () => v.paused ? v.play() : v.pause();
 $('play').onclick = $('mPlay').onclick = $('bigPlay').onclick = toggle;
 // YouTube-style overlay: click/tap only reveals controls (no pause); double-click = fullscreen
 let idleT;
-function hide() { if (!v.paused && mode === 'watch' && !seeking && $('audMenu').classList.contains('hidden') && $('spdMenu').classList.contains('hidden')) stage.classList.add('idle'); }
+function hide() { if (!v.paused && mode === 'watch' && !seeking && $('audMenu').classList.contains('hidden') && $('spdMenu').classList.contains('hidden') && $('qualMenu').classList.contains('hidden')) stage.classList.add('idle'); }
 function wake() {
   stage.classList.remove('idle'); clearTimeout(idleT);
   idleT = setTimeout(hide, 2000);
@@ -1479,12 +1624,14 @@ stage.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') wake
 stage.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(); });
 $('ctl').addEventListener('input', wake); $('ctl').addEventListener('click', wake);
 v.onclick = e => { // tap shows/hides controls; double-tap sides = skip 10s (movies), middle = fullscreen
-  if (moved || hold2) return;
+  if (moved || hold2 || swiped) return;
   if (mode === 'mini') return reopen();
   const now = Date.now(), rc = v.getBoundingClientRect(), x = (e.clientX - rc.left) / rc.width;
   if (now - lastTap < 320) {
     lastTap = 0; clearTimeout(tapT);
-    if (cur && cur.isMovie && x < .35) seekBy(-10, 'l'); else if (cur && cur.isMovie && x > .65) seekBy(10, 'r'); else $('fs').click();
+    if (cur && cur.isMovie && x < .35) seekBy(-10, 'l'); else if (cur && cur.isMovie && x > .65) seekBy(10, 'r');
+    else if (cur && !cur.isMovie && matchMedia('(pointer: coarse)').matches && (x < .35 || x > .65)) toggleMute(x < .5 ? 'l' : 'r');
+    else $('fs').click();
     return;
   }
   lastTap = now;
@@ -1495,12 +1642,14 @@ document.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (k === ' ' || k === 'k') { e.preventDefault(); toggle(); }
   else if (k === 'f') $('fs').click(); else if (k === 'm') $('mute').click(); else if (k === 'a') $('ratio').click();
+  else if (cur && !cur.isMovie && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && document.activeElement.type !== 'range') { e.preventDefault(); switchChannel(e.key === 'ArrowUp' ? 1 : -1); }
   else if (cur && cur.isMovie) {
     const onRange = document.activeElement.type === 'range';
     if (k === 'j') seekBy(-10, 'l'); else if (k === 'l') seekBy(10, 'r');
     else if (e.key === 'ArrowLeft' && !onRange) seekBy(-5, 'l'); else if (e.key === 'ArrowRight' && !onRange) seekBy(5, 'r');
     else if (/^[0-9]$/.test(k) && isFinite(v.duration)) v.currentTime = v.duration * (+k / 10);
     else if (e.key === '>') stepSpeed(1); else if (e.key === '<') stepSpeed(-1);
+    else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !onRange) { e.preventDefault(); setVol((v.muted ? 0 : v.volume) + (e.key === 'ArrowUp' ? .05 : -.05)); }
   }
 });
 function setPlayIcons() { const n = v.paused ? 'play' : 'pause'; setIcon($('play'), n); setIcon($('mPlay'), n); setIcon($('bigPlay'), n, 30); }
@@ -1553,6 +1702,7 @@ function setTrack(i) {
   renderAudio();
 }
 function renderAudio() {
+  renderQuality();
   const tr = getTracks(), menu = $('audMenu');
   $('audWrap').classList.toggle('hidden', tr.length < 2);
   if (tr.length < 2) menu.classList.add('hidden');
