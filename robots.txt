@@ -69,4 +69,4 @@ Disallow: /
 User-agent: MistralAI-User
 Disallow: /
 
-Sitemap: https://tv.jbhub.ryzn.pro/sitemap.xml
+Sitemap: https://tv.jbnet.dpdns.org/sitemap.xml
