@@ -228,6 +228,26 @@
   #bigPlay{transition:opacity .25s}
   #stage.idle #ctl{opacity:0;transform:translateY(10px);pointer-events:none}
   #stage.idle #bigPlay{opacity:0;pointer-events:none}
+  /* ===== Phone / touch, live TV: one centre play button, prev/next beside it, no Mini button ===== */
+  #stage .chNav{position:absolute;top:calc(50% - 1.5rem);width:3rem;height:3rem;padding:0;background:#0009;transition:opacity .25s,background .2s}
+  #stage .chNav:hover{background:#000c}
+  #stage .chNav.l{left:calc(50% - 5.75rem)}
+  #stage .chNav.r{left:calc(50% + 2.75rem)}
+  #stage.idle .chNav,.mini .chNav{opacity:0;pointer-events:none}
+  .mini .chNav{display:none}
+  @media (pointer:coarse){
+    #stage #play,#stage #minib{display:none}
+    /* touch screens: no volume / brightness sliders (desktop only). In fullscreen: swipe the left half up/down = brightness, right half = volume */
+    #stage #vol,#stage #ctl label{display:none!important}
+    /* one compact row, nothing else removed: icon-only labels, picture/sound options left, quality / audio / PiP / fullscreen right */
+    #stage:not(.movie):not(.mini) #ctl{flex-wrap:nowrap;gap:.25rem;padding:.35rem .5rem}
+    #stage:not(.movie) #ctl .btn{padding:.4rem;flex:0 0 auto}
+    #stage #ctl .lbl{display:none}
+    #stage:not(.movie) #ctl #qualTxt{font-size:.7rem}
+    #stage:not(.movie) #ctl #speedWrap,#stage:not(.movie) #ctl #qualWrap,#stage:not(.movie) #ctl #audWrap{flex:0 0 auto}
+    #stage:fullscreen #ctl{gap:.6rem;padding:.6rem max(1rem,env(safe-area-inset-right)) .6rem max(1rem,env(safe-area-inset-left))}
+    #stage:fullscreen #ctl .btn{padding:.55rem;flex:0 0 auto}
+  }
   #stage.idle{cursor:none}
   .line2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 </style>
@@ -752,14 +772,14 @@ const PUBLIC_PROXIES = [ // free third-party proxies: can be slow, rate-limited 
   { name: 'AllOrigins', wrap: u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u) },
   { name: 'CodeTabs', wrap: u => 'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(u) }
 ];
-const PLABEL = { off: 'Off', public: 'Public', worker: 'Your proxy' };
+const PLABEL = { off: 'Off', public: 'Public', worker: 'JB Proxy' };
 let proxyMode = 'off'; // the proxy is Off by default. Turn it on with the Proxy button.
 try {
   if (localStorage.getItem('jbProxyDefault') !== 'off1') { localStorage.setItem('jbProxy', 'off'); localStorage.setItem('jbProxyDefault', 'off1'); } // one-time reset to Off
   const m = localStorage.getItem('jbProxy'); if (m === 'off' || m === 'public' || (m === 'worker' && PROXY)) proxyMode = m;
 } catch (e) {}
 const proxyList = () => proxyMode === 'off' ? [] : proxyMode === 'public' ? PUBLIC_PROXIES
-  : [{ name: 'Your proxy', wrap: u => u.startsWith(PROXY) ? u : PROXY + encodeURIComponent(u), ping: PROXY.replace(/\?url=$/, '?ping=1') }];
+  : [{ name: 'JB Proxy', wrap: u => u.startsWith(PROXY) ? u : PROXY + encodeURIComponent(u), ping: PROXY.replace(/\?url=$/, '?ping=1') }];
 function syncProxyUi() {
   const b = $('proxyBtn'); b.textContent = 'Proxy: ' + PLABEL[proxyMode];
   b.classList.toggle('!bg-red-600', proxyMode !== 'off'); b.classList.toggle('!text-white', proxyMode !== 'off');
@@ -776,7 +796,7 @@ async function proxyHealthy(p) { // fetch a tiny known page through the proxy
 $('proxyBtn').onclick = cycleProxy;
 async function testProxy() { // tells you exactly where the proxy setup is failing
   const list = proxyList();
-  if (!list.length) return alert('Proxy is Off. Press the Proxy button to choose Public or Your proxy, then test again.');
+  if (!list.length) return alert('Proxy is Off. Press the Proxy button to choose Public or JB Proxy, then test again.');
   if (proxyMode === 'worker' && !PROXY) return alert('The PROXY address in index.html is empty. Paste your Cloudflare Worker address there first.');
   const px = list[0], out = ['Mode: ' + PLABEL[proxyMode]];
   try {
@@ -1227,36 +1247,64 @@ $('extBtn').onclick = () => openExternal(cur);
 
 // ---- Quality selector (adaptive bitrate), channel switching, touch gestures ----
 let qualPref = 'auto'; try { qualPref = localStorage.getItem('jbQual') || 'auto'; } catch (e) {}
-function qualLevels() { // one entry per picture height (best bitrate), highest first
-  if (!hls || !hls.levels || hls.levels.length < 2) return [];
+let autoFallback = false, stalls = []; // a locked quality that keeps buffering drops back to Auto for this channel
+const effPref = () => autoFallback ? 'auto' : qualPref;
+function noteStall() { // 3 buffer stalls within 40 s on a locked quality = the connection can't keep up
+  const t = Date.now(); stalls = stalls.filter(x => t - x < 40000); stalls.push(t);
+  if (stalls.length >= 3 && !autoFallback && qualPref !== 'auto' && qualLevels().length > 1) {
+    autoFallback = true; stalls = []; applyQualityPref(); renderQuality(); hudShow('quality', null, 'Slow connection – switched to Auto');
+  }
+}
+const MIN_QUAL_H = 480; // channels whose best picture is below this height (360p and under) are "low quality": no quality menu
+function qualLevels() { // one entry per picture height (best bitrate), highest first; same-height streams are listed by bitrate instead
+  if (!hls || !hls.levels || !hls.levels.length) return [];
+  const L = hls.levels, heights = new Set(L.map(l => l.height || 0));
+  const byRate = heights.size < 2 && L.length > 1; // several bitrates but one picture size
   const by = new Map();
-  hls.levels.forEach((l, i) => { const key = l.height || 'b' + Math.round((l.bitrate || 0) / 1000), o = by.get(key); if (!o || (l.bitrate || 0) > o.b) by.set(key, { i, h: l.height || 0, b: l.bitrate || 0 }); });
+  L.forEach((l, i) => {
+    const key = byRate ? 'b' + Math.round((l.bitrate || 0) / 1000) : (l.height || 'b' + Math.round((l.bitrate || 0) / 1000)), o = by.get(key);
+    if (!o || (l.bitrate || 0) > o.b) by.set(key, { i, h: l.height || 0, b: l.bitrate || 0, k: byRate || !l.height ? 'i' + i : 'h' + l.height, rate: byRate });
+  });
   return [...by.values()].sort((a, b) => b.h - a.h || b.b - a.b);
 }
+function isLowQuality() { // best picture the channel offers (from its playlist, else from the video itself)
+  const L = (hls && hls.levels) || [], bestH = Math.max(0, ...L.map(l => l.height || 0)) || v.videoHeight || 0, bestB = Math.max(0, ...L.map(l => l.bitrate || 0));
+  return bestH ? bestH < MIN_QUAL_H : bestB ? bestB < 800000 : true; // size unknown yet: stay hidden until the video reports it
+}
+const qLabel = x => x.rate ? (x.h ? x.h + 'p · ' : '') + (x.b / 1e6).toFixed(1) + ' Mbps' : x.h ? x.h + 'p' : (x.b / 1e6).toFixed(1) + ' Mbps';
 function renderQuality() {
   const wrap = $('qualWrap'), lv = cur && cur.isMovie ? [] : qualLevels();
-  if (lv.length < 2) { wrap.classList.add('hidden'); $('qualMenu').classList.add('hidden'); return; }
+  if (!lv.length || isLowQuality()) { wrap.classList.add('hidden'); $('qualMenu').classList.add('hidden'); return; }
   wrap.classList.remove('hidden');
-  const now = hls.levels[hls.currentLevel >= 0 ? hls.currentLevel : 0], hgt = now && now.height;
-  $('qualTxt').textContent = qualPref === 'save' ? 'Saver' : qualPref === 'auto' ? (hgt ? 'Auto · ' + hgt + 'p' : 'Auto') : (hgt ? hgt + 'p' : 'Auto');
-  const bw = hls.bandwidthEstimate;
-  const rows = [['auto', 'Auto (adaptive)'], ['save', 'Data saver (max 480p)'], ...lv.map(x => [x.h ? 'h' + x.h : 'i' + x.i, x.h ? x.h + 'p' : (x.b / 1e6).toFixed(1) + ' Mbps'])];
-  $('qualMenu').innerHTML = `<p class="px-3 py-1 text-xs text-white/60">${bw > 0 ? 'Connection ≈ ' + (bw / 1e6).toFixed(1) + ' Mbps' : 'Measuring connection…'}</p>` +
-    rows.map(([k, label]) => `<button data-q="${k}" class="w-full flex items-center justify-between gap-4 px-3 py-1.5 rounded-lg text-left hover:bg-white/15 ${k === qualPref ? 'text-red-400 font-semibold' : 'text-white'}"><span>${label}</span>${k === qualPref ? ic('check', 16) : ''}</button>`).join('');
+  const now = hls.levels[hls.currentLevel >= 0 ? hls.currentLevel : 0], hgt = (now && now.height) || v.videoHeight;
+  const bw = hls.bandwidthEstimate, info = `<p class="px-3 py-1 text-xs text-white/60">${bw > 0 ? 'Connection ≈ ' + (bw / 1e6).toFixed(1) + ' Mbps' : 'Measuring connection…'}</p>`;
+  if (lv.length < 2) { // the channel streams a single quality: nothing to switch, so just show what it is
+    $('qualTxt').textContent = hgt ? hgt + 'p' : 'HD';
+    const slow = bw > 0 && lv[0].b > 0 && lv[0].b * 1.1 > bw;
+    $('qualMenu').innerHTML = info + `<div class="flex items-center justify-between gap-4 px-3 py-1.5 text-red-400 font-semibold"><span>${qLabel(lv[0])}</span>${ic('check', 16)}</div><p class="px-3 pb-1 text-xs text-white/60">This channel offers only one quality.${slow ? ' Your connection is slower than this stream, so it may buffer.' : ''}</p>`;
+    return;
+  }
+  const ep = effPref(); $('qualTxt').textContent = ep === 'save' ? 'Saver' : ep === 'auto' ? (hgt ? 'Auto · ' + hgt + 'p' : 'Auto') : (hgt ? hgt + 'p' : 'Auto');
+  const rows = [['auto', 'Auto (follows your network speed)'], ['save', 'Data saver (max 480p)'], ...lv.map(x => [x.k, qLabel(x), bw > 0 && x.b > 0 && x.b * 1.15 > bw])]; // 3rd = too fast for the current connection
+  $('qualMenu').innerHTML = info +
+    (autoFallback ? '<p class="px-3 pb-1 text-xs text-amber-300">Your choice kept buffering, so Auto is on for this channel.</p>' : '') +
+    rows.map(([k, label, tooFast]) => `<button data-q="${k}" class="w-full flex items-center justify-between gap-4 px-3 py-1.5 rounded-lg text-left hover:bg-white/15 ${k === ep ? 'text-red-400 font-semibold' : 'text-white'}"><span>${label}${tooFast ? '<small class="block text-[10px] font-normal text-white/50">needs a faster connection</small>' : ''}</span>${k === ep ? ic('check', 16) : ''}</button>`).join('');
 }
 function applyQualityPref() {
   const lv = qualLevels(); if (!hls || lv.length < 2) return;
   hls.autoLevelCapping = -1;
-  if (qualPref === 'auto') { hls.currentLevel = -1; return; }
-  if (qualPref === 'save') { const ok = lv.filter(x => x.h && x.h <= 480), pick = ok.length ? ok[0] : lv[lv.length - 1]; hls.autoLevelCapping = pick.i; hls.currentLevel = -1; return; }
-  const want = qualPref[0] === 'h' ? +qualPref.slice(1) : 0;
-  const pick = lv.find(x => (qualPref[0] === 'i' ? 'i' + x.i : 'h' + x.h) === qualPref) || lv.filter(x => x.h && x.h < want)[0] || lv[lv.length - 1];
+  const qp = effPref();
+  if (qp === 'auto') { hls.currentLevel = -1; return; }
+  if (qp === 'save') { const ok = lv.filter(x => x.h && x.h <= 480), pick = ok.length ? ok[0] : lv[lv.length - 1]; hls.autoLevelCapping = pick.i; hls.currentLevel = -1; return; }
+  const want = qp[0] === 'h' ? +qp.slice(1) : 0;
+  const pick = lv.find(x => x.k === qp) || lv.filter(x => x.h && x.h < want)[0] || lv[lv.length - 1];
   hls.currentLevel = pick.i;
 }
+['resize', 'loadedmetadata'].forEach(ev => v.addEventListener(ev, renderQuality)); // single-quality channels learn their size from the video
 $('qual').onclick = () => { renderQuality(); const m = $('qualMenu'); m.classList.toggle('hidden'); if (!m.classList.contains('hidden')) re(m, 'menu-in'); };
 $('qualMenu').onclick = e => {
   const b = e.target.closest('[data-q]'); if (!b) return;
-  qualPref = b.dataset.q; try { localStorage.setItem('jbQual', qualPref); } catch (x) {}
+  qualPref = b.dataset.q; autoFallback = false; stalls = []; try { localStorage.setItem('jbQual', qualPref); } catch (x) {}
   applyQualityPref(); renderQuality(); $('qualMenu').classList.add('hidden');
 };
 document.addEventListener('click', e => { if (!e.target.closest('#qualWrap')) $('qualMenu').classList.add('hidden'); });
@@ -1277,6 +1325,22 @@ function switchChannel(dir) { // next / previous channel in the list you are bro
   if (n) { openWatch(n); hudShow('play', null, n.name.length > 28 ? n.name.slice(0, 27) + '…' : n.name); }
 }
 $('chPrev').onclick = () => switchChannel(-1); $('chNext').onclick = () => switchChannel(1);
+// Touch screens: prev/next channel (live) or back/forward 10 s (movies) sit left and right of the centre play button. Desktop: they stay in the control bar.
+(function () {
+  const mq = matchMedia('(pointer: coarse)'), L = [$('skipB'), $('chPrev')], R = [$('skipF'), $('chNext')];
+  const place = () => {
+    if (mq.matches) {
+      L.forEach(b => b.classList.add('chNav', 'l')); R.forEach(b => b.classList.add('chNav', 'r'));
+      $('bigPlay').after(...L, ...R);
+    } else {
+      [...L, ...R].forEach(b => b.classList.remove('chNav', 'l', 'r'));
+      $('mute').before($('skipB'), $('skipF'), $('chPrev'), $('chNext'));
+    }
+  };
+  place();
+  (mq.addEventListener ? mq.addEventListener('change', place) : mq.addListener(place));
+  [...L, ...R].forEach(b => b.addEventListener('click', () => wake()));
+})();
 function toggleMute(side) {
   v.muted = !v.muted; wake();
   const h = $(side === 'l' ? 'hintL' : 'hintR'); h.textContent = v.muted ? 'Muted' : 'Sound on'; re(h, 'show');
@@ -1287,7 +1351,7 @@ function setBri(n) { n = Math.min(1, Math.max(0, n)); const val = BRI_MIN + n * 
 function setVol(n) { n = Math.min(1, Math.max(0, n)); v.volume = n; v.muted = n === 0; hudShow(n === 0 ? 'mute' : 'volume', n); }
 let sw = null, swiped = false; // swipe up/down on the picture: right half = volume, left half = brightness
 v.addEventListener('pointerdown', e => {
-  if (e.pointerType !== 'touch' || mode !== 'watch') return;
+  if (e.pointerType !== 'touch' || mode !== 'watch' || !document.fullscreenElement) return; // swipe brightness/volume works in fullscreen only
   const rc = v.getBoundingClientRect();
   sw = { x: e.clientX, y: e.clientY, side: e.clientX - rc.left < rc.width / 2 ? 'bri' : 'vol', h: rc.height, on: false, v0: 0 };
 });
@@ -1302,6 +1366,10 @@ v.addEventListener('pointermove', e => {
   }
   const n = sw.v0 + (sw.y - e.clientY) / (sw.h * .75);
   if (sw.side === 'vol') setVol(n); else setBri(n);
+});
+let swipeHinted = false;
+document.addEventListener('fullscreenchange', () => {
+  if (document.fullscreenElement && !swipeHinted && matchMedia('(pointer: coarse)').matches) { swipeHinted = true; hudShow('sun', null, 'Swipe left ↕ brightness · right ↕ volume'); }
 });
 const endSwipe = () => { if (sw && sw.on) setTimeout(() => { swiped = false; }, 200); sw = null; };
 ['pointerup', 'pointercancel'].forEach(t => v.addEventListener(t, endSwipe));
@@ -1516,6 +1584,9 @@ function startStream(c, n = 0) {
   if (window.Hls && Hls.isSupported()) {
     const cfg = { enableWorker: true, lowLatencyMode: true, capLevelToPlayerSize: true }; // adaptive bitrate; never fetch more pixels than the player shows
     if (via) cfg.xhrSetup = (xhr, u) => xhr.open('GET', via.wrap(u), true);
+    const dl = navigator.connection && navigator.connection.downlink; // Mbps reported by the browser, if any
+    if (dl) cfg.abrEwmaDefaultEstimate = Math.max(3e5, dl * 1e6 * .7); // first guess follows the network, then real download speed takes over
+    autoFallback = false; stalls = [];
     hls = new Hls(cfg);
     hls.loadSource(src); hls.attachMedia(v);
     hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, renderAudio);
@@ -1523,7 +1594,7 @@ function startStream(c, n = 0) {
     hls.on(Hls.Events.MANIFEST_PARSED, () => { renderQuality(); applyQualityPref(); v.play().catch(() => {}); });
     hls.on(Hls.Events.LEVEL_SWITCHED, renderQuality);
     hls.on(Hls.Events.ERROR, (_, d) => {
-      if (!d.fatal) return;
+      if (!d.fatal) { if (d.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR) noteStall(); return; }
       if (d.type === Hls.ErrorTypes.NETWORK_ERROR) { if (!next()) giveUp(c, d, n); }
       else if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { if (++recov <= 2) hls.recoverMediaError(); else if (!next()) fail("This channel's video format can't be played by this browser. Try another browser, or hide the channel."); }
       else if (!next()) fail('Playback failed. Try another channel.');
